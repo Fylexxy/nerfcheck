@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 INTERRUPT = "[Request interrupted by user"
 # Tool results that are errors because you or your setup said no, not because Claude failed.
@@ -40,11 +40,18 @@ INF = float("inf")
 
 # key, label, higher_is_worse
 METRICS = [
-    ("tool_error_rate", "Tool errors", True),
-    ("interrupt_rate", "You hit Stop", True),
-    ("tools_per_prompt", "Tool calls per request", True),
-    ("answer_tokens_per_reply", "Answer tokens per reply", False),
+    ("tool_error_rate", "Mistakes", True),
+    ("interrupt_rate", "Times you hit Stop", True),
+    ("tools_per_prompt", "Steps per task", True),
+    ("answer_tokens_per_reply", "Answer length", False),
 ]
+DESCRIBE = {
+    "tool_error_rate": "of tool calls failed",
+    "interrupt_rate": "of requests you stopped",
+    "tools_per_prompt": "tool calls per request",
+    "answer_tokens_per_reply": "tokens per answer",
+}
+RED, GREEN, YELLOW, GRAY = "#e5484d", "#3fb950", "#f5a524", "#8a887f"
 
 
 def new_bucket():
@@ -263,23 +270,39 @@ def compare_peak(days, span, model=None, today=None):
 
 
 def verdict(rep):
+    """-> (headline, one plain sentence, color)."""
     if not rep["enough"]:
-        return ("Not enough data yet",
-                f"Need {MIN_WINDOW_PROMPTS}+ requests on each side and {MIN_BASE_DAYS}+ solid days. "
-                f"Have {rep['a_prompts']} vs. {rep['b_prompts']} requests.")
+        return ("TOO EARLY TO TELL",
+                f"Use Claude a few more days, then check again. Have {rep['a_prompts']} and "
+                f"{rep['b_prompts']} requests, need {MIN_WINDOW_PROMPTS} each.", GRAY)
     bad = sum(r["bad"] for r in rep["rows"])
     n = len(rep["rows"])
     if rep["mode"] == "peak":
         if bad >= 2:
-            return "Claude is worse at US peak hours", f"{bad} of {n} signals worse while the US is at work."
+            return "RUSH-HOUR NERF", f"Claude is worse while the US is at work: {bad} of {n} signs.", RED
         if bad == 1:
-            return "Peak hours: one wobble", f"1 of {n} signals worse while the US is at work."
-        return "No peak-hour slump", "Peak and off-peak hours look the same for you."
+            return "SMALL RUSH-HOUR DIP", "One sign is worse while the US is at work. The rest is normal.", YELLOW
+        return "NO RUSH-HOUR NERF", "Claude works just as well while the US is at work.", GREEN
     if bad >= 2:
-        return "Claude is off lately", f"{bad} of {n} signals worse than your normal day-to-day swing."
+        return "NERFED", f"Claude really is worse lately: {bad} of {n} signs, more than the usual ups and downs.", RED
     if bad == 1:
-        return "Mostly normal, one wobble", f"1 of {n} signals worse than your normal day-to-day swing."
-    return "Claude is fine. It was you.", "Nothing moved beyond your normal day-to-day swing."
+        return "SLIGHTLY OFF", "One sign got worse, the rest is normal. Keep an eye on it.", YELLOW
+    return "NOT NERFED", "Claude is fine. It was you.", GREEN
+
+
+def status(r):
+    if r["change"] is None:
+        return "N/A"
+    return "WORSE" if r["bad"] else "BETTER" if r["real"] else "NORMAL"
+
+
+def detail(r, peak):
+    """Plain sentence for one row, e.g. "4% of requests you stopped, usually 2%"."""
+    now, before = fmt(r["key"], r["recent"]), fmt(r["key"], r["base"])
+    if r["recent"] is None:
+        return "no data yet"
+    return (f"{now} {DESCRIBE[r['key']]} at US rush hour, {before} otherwise" if peak
+            else f"{now} {DESCRIBE[r['key']]}, usually {before}")
 
 
 def fmt(key, v):
@@ -307,42 +330,53 @@ def sparkline(points, x0, y0, w, h, cut, color):
     return shade + f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round"/>'
 
 
-SX, SW = 440, 180  # sparkline column
+SX, SW = 700, 230  # sparkline column
+
+
+def badge(cx, cy, color, kind):
+    out = f'<circle cx="{cx}" cy="{cy}" r="50" fill="{color}"/>'
+    if kind == "ok":
+        return out + (f'<polyline points="{cx - 22},{cy + 2} {cx - 6},{cy + 18} {cx + 24},{cy - 16}" fill="none" '
+                      'stroke="#141413" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>')
+    mark = "?" if kind == "wait" else "!"
+    return out + f'<text x="{cx}" y="{cy + 22}" fill="#141413" font-size="64" font-weight="800" text-anchor="middle">{mark}</text>'
 
 
 def card_svg(rep):
-    title, sub = verdict(rep)
+    title, sub, vcolor = verdict(rep)
     peak = rep["mode"] == "peak"
-    head = (f"nerfcheck · US peak vs. off-peak hours · last {rep['window']} days · {rep['model']}" if peak
-            else f"nerfcheck · last {rep['window']} days vs. your baseline · {rep['model']}")
+    kind = "wait" if vcolor == GRAY else "ok" if vcolor == GREEN else "warn"
+    scope = (f"US rush hour vs. rest of day · last {rep['window']} days · {rep['model']}" if peak
+             else f"last {rep['window']} days vs. your usual · {rep['model']}")
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">',
            '<rect width="1200" height="630" fill="#141413"/>',
+           f'<rect width="1200" height="8" fill="{vcolor}"/>',
            '<g font-family="Segoe UI, Helvetica, Arial, sans-serif">',
-           f'<text x="70" y="92" fill="#d97757" font-size="24" font-weight="600">{escape(head)}</text>',
-           f'<text x="70" y="168" fill="#faf9f5" font-size="56" font-weight="700">{escape(title)}</text>',
-           f'<text x="70" y="214" fill="#b0aea5" font-size="24">{escape(sub)}</text>']
-    if peak:
-        out.append('<text x="660" y="272" fill="#6b6a66" font-size="18">off-peak → peak</text>')
-    else:
-        out.append(f'<text x="{SX}" y="272" fill="#6b6a66" font-size="18">last {SPARK_DAYS} days'
-                   + (' · | = Claude Code update' if rep["updates"] else "") + '</text>')
+           '<text x="70" y="72" fill="#d97757" font-size="26" font-weight="800">nerfcheck</text>',
+           f'<text x="1130" y="72" fill="#8a887f" font-size="20" text-anchor="end">{escape(scope)}</text>',
+           badge(120, 170, vcolor, kind),
+           f'<text x="200" y="190" fill="{vcolor}" font-size="76" font-weight="800">{escape(title)}</text>',
+           f'<text x="202" y="236" fill="#faf9f5" font-size="28">{escape(sub)}</text>']
+    if not peak:
+        out.append(f'<text x="{SX}" y="292" fill="#6b6a66" font-size="17">last {SPARK_DAYS} days'
+                   + (' · thin lines = Claude Code updates' if rep["updates"] else "") + '</text>')
         for i, _ in rep["updates"]:
             x = SX + SW * i / (SPARK_DAYS - 1)
-            out.append(f'<line x1="{x:.1f}" y1="284" x2="{x:.1f}" y2="514" stroke="#d97757" stroke-width="1.5" opacity="0.3"/>')
-    y = 320
+            out.append(f'<line x1="{x:.1f}" y1="304" x2="{x:.1f}" y2="550" stroke="#d97757" stroke-width="1.5" opacity="0.3"/>')
+    y = 340
     for r in rep["rows"]:
-        ch = r["change"]
-        color = "#e5484d" if r["bad"] else "#3fb950" if r["real"] else "#8a887f"
-        mark = "–" if ch is None else ("▲" if ch > 0 else "▼")
-        pct = "" if ch is None else " new" if ch == INF else f" {abs(ch):.0%}"
-        out += [f'<text x="70" y="{y}" fill="#faf9f5" font-size="28">{escape(r["label"])}</text>',
-                sparkline(r["spark"], SX, y - 30, SW, 34, rep["spark_cut"], color),
-                f'<text x="660" y="{y}" fill="#b0aea5" font-size="28">{fmt(r["key"], r["base"])} → {fmt(r["key"], r["recent"])}</text>',
-                f'<text x="1130" y="{y}" fill="{color}" font-size="28" font-weight="700" text-anchor="end">{mark}{pct}</text>']
+        st = status(r)
+        color = {"WORSE": RED, "BETTER": GREEN}.get(st, GRAY)
+        out += [f'<circle cx="82" cy="{y - 9}" r="9" fill="{color}"/>',
+                f'<text x="106" y="{y}" fill="#faf9f5" font-size="28" font-weight="600">{escape(r["label"])}</text>',
+                f'<text x="106" y="{y + 28}" fill="#b0aea5" font-size="20">{escape(detail(r, peak))}</text>']
+        if not peak:
+            out.append(sparkline(r["spark"], SX, y - 22, SW, 40, rep["spark_cut"], color))
+        out += [f'<rect x="980" y="{y - 26}" width="150" height="40" rx="20" fill="{color}" fill-opacity="0.15" stroke="{color}" stroke-width="2"/>',
+                f'<text x="1055" y="{y + 2}" fill="{color}" font-size="20" font-weight="800" text-anchor="middle" letter-spacing="1.5">{st}</text>']
         y += 62
-    scope = (f"{rep['a_prompts']} peak / {rep['b_prompts']} off-peak requests" if peak
-             else f"{rep['a_sessions']} sessions, {rep['a_prompts']} requests this window")
-    out += [f'<text x="70" y="585" fill="#6b6a66" font-size="20">{scope} · gray = within normal noise · measured locally · #nerfcheck</text>',
+    out += ['<text x="70" y="600" fill="#6b6a66" font-size="19">NORMAL = usual ups and downs · only WORSE means Claude really changed · '
+            'measured on my own logs · #nerfcheck</text>',
             '</g></svg>']
     return "\n".join(out)
 
@@ -391,6 +425,8 @@ def main(argv=None):
     ap.add_argument("--projects", default=str(Path.home() / ".claude" / "projects"), help="Claude Code log folder")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # emoji: Windows pipes default to cp1252
     span = a.days or (30 if a.peak else 7)
     if span < 1:
         ap.error("--days must be at least 1")
@@ -407,32 +443,33 @@ def main(argv=None):
         model = usage.most_common(1)[0][0] if usage else None
     rep = compare_peak(days, span, model) if a.peak else compare(days, span, model)
 
-    title, sub = verdict(rep)
-    print(f"{title}\n{sub}\n")
+    title, sub, _ = verdict(rep)
+    icon = {"NOT NERFED": "✅", "NO RUSH-HOUR NERF": "✅", "TOO EARLY TO TELL": "⏳"}.get(
+        title, "🔴" if "NERF" in title else "🟡")
+    what = "at US rush hour vs. the rest of the day" if a.peak else f"last {span} days vs. your usual"
+    print(f"\n  {icon}  {title}\n      {sub}\n\n  {what} ({rep['model']}):\n")
     for r in rep["rows"]:
-        note = "  <- worse" if r["bad"] else "  better" if r["real"] else "  (noise)" if r["change"] is not None else ""
-        print(f"  {r['label']:<26}{fmt(r['key'], r['base']):>10} -> {fmt(r['key'], r['recent']):<10}{fmt_change(r['change']):>6}{note}")
+        print(f"    {status(r):<8} {r['label']:<20} {detail(r, a.peak)}")
+    print("\n  NORMAL = the usual day-to-day ups and downs. Only WORSE means Claude really changed.\n")
     others = [m for m in usage if m != model]
     if model and others:
-        print(f"\nModel: {rep['model']}  (also used: {', '.join(others)}; pick with --model, mix with --model all)")
-    else:
-        print(f"\nModel: {rep['model']}")
+        print(f"  Also used: {', '.join(others)}. Check one with --model NAME.")
     if rep["blocked"]:
-        print(f"Left out {rep['blocked']} tool calls you or a hook blocked; those are not Claude's errors.")
+        print(f"  Skipped {rep['blocked']} tool calls that you or a hook blocked. Not Claude's fault.")
     if rep["updates"]:
-        print("Claude Code updates: " + ", ".join(
-            f"{v} on {(date.today() - timedelta(days=SPARK_DAYS - 1 - i)):%b %d}" for i, v in rep["updates"]))
+        print(f"  {len(rep['updates'])} Claude Code updates in the last {SPARK_DAYS} days, "
+              f"newest {rep['updates'][-1][1]}. They show as thin lines on the card.")
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     svg = out.with_suffix(".svg")
     svg.write_text(card_svg(rep), encoding="utf-8")
     if out.suffix.lower() == ".svg":
-        print(f"Card written to {svg}")
+        print(f"  Card: {svg}")
     elif svg_to_png(svg, out):
-        print(f"Card written to {out} (and {svg})")
+        print(f"  Card: {out}")
     else:
-        print(f"Card written to {svg}. For a PNG, install Chrome, Edge or Chromium, or set NERFCHECK_BROWSER.")
+        print(f"  Card: {svg}. For a PNG, install Chrome, Edge or Chromium, or set NERFCHECK_BROWSER.")
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ def test_real_regression_is_flagged():
     r = rows(rep)
     assert rep["enough"]
     assert r["tool_error_rate"]["bad"] and r["interrupt_rate"]["bad"]
-    assert v.verdict(rep)[0] == "Claude is off lately"
+    assert v.verdict(rep)[0] == "NERFED"
 
 
 def test_blocked_calls_do_not_fake_regression():
@@ -82,7 +82,7 @@ def test_noise_is_not_flagged():
     spec = [(TODAY - timedelta(days=k), "opus", {"tools_per_prompt": 4, "errors": k % 3}) for k in range(0, 21)]
     rep = v.compare(build(spec), 7, "opus", today=TODAY)
     assert not any(r["bad"] for r in rep["rows"])
-    assert v.verdict(rep)[0] == "Claude is fine. It was you."
+    assert v.verdict(rep)[0] == "NOT NERFED"
 
 
 def test_model_switch_does_not_fake_regression():
@@ -95,7 +95,7 @@ def test_model_switch_does_not_fake_regression():
 
 def test_not_enough_data():
     rep = v.compare(build([(TODAY, "opus", {})]), 7, "opus", today=TODAY)
-    assert v.verdict(rep)[0] == "Not enough data yet"
+    assert v.verdict(rep)[0] == "TOO EARLY TO TELL"
     assert not any(r["bad"] for r in rep["rows"])
 
 
@@ -114,8 +114,8 @@ def test_peak_hours():
         spec.append((d, "opus", {"hour": 16, "errors": 3 + k % 2}))          # US peak: more errors
     rep = v.compare_peak(build(spec), 30, "opus", today=TODAY)
     assert rep["enough"] and rows(rep)["tool_error_rate"]["bad"]
-    assert v.verdict(rep)[0] in ("Peak hours: one wobble", "Claude is worse at US peak hours")
-    assert "off-peak" in v.card_svg(rep)
+    assert v.verdict(rep)[0] in ("SMALL RUSH-HOUR DIP", "RUSH-HOUR NERF")
+    assert "US rush hour" in v.card_svg(rep)
 
 
 def test_welch():

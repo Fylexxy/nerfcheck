@@ -34,21 +34,25 @@ python nerfcheck.py
 ```
 
 ```
-Claude is fine. It was you.
-Nothing moved beyond your normal day-to-day swing.
+  ✅  NOT NERFED
+      Claude is fine. It was you.
 
-  Tool errors                       3% -> 3%          +10%  (noise)
-  You hit Stop                      2% -> 4%          +62%  (noise)
-  Tool calls per request          16.1 -> 10.9        -32%  (noise)
-  Answer tokens per reply          897 -> 798         -11%  (noise)
+  last 7 days vs. your usual (claude-opus-5-5):
 
-Model: claude-opus-5-5  (also used: claude-haiku-5-5; pick with --model, mix with --model all)
-Left out 25 tool calls you or a hook blocked; those are not Claude's errors.
-Claude Code updates: 2.1.337 on Dec 09, 2.1.341 on Dec 10, 2.1.345 on Dec 12, 2.1.347 on Dec 15
-Card written to nerfcheck.png (and nerfcheck.svg)
+    NORMAL   Mistakes             3% of tool calls failed, usually 3%
+    NORMAL   Times you hit Stop   4% of requests you stopped, usually 2%
+    NORMAL   Steps per task       10.8 tool calls per request, usually 16.1
+    NORMAL   Answer length        792 tokens per answer, usually 897
+
+  NORMAL = the usual day-to-day ups and downs. Only WORSE means Claude really changed.
+
+  Also used: claude-haiku-5-5. Check one with --model NAME.
+  Skipped 25 tool calls that you or a hook blocked. Not Claude's fault.
+  9 Claude Code updates in the last 30 days, newest 2.1.351. They show as thin lines on the card.
+  Card: nerfcheck.png
 ```
 
-A naive before/after comparison of these numbers says "3 of 4 signals worse". That is exactly what version 0.1 of this tool said about the same logs. With the day-to-day swing taken into account, all four moves are noise. That gap is the whole point of this tool.
+Look at "Times you hit Stop": it doubled, from 2% to 4%. A simple before/after check would call that a nerf, and version 0.1 of this tool did exactly that on these logs. But this number jumps around that much from day to day anyway, so it is NORMAL. Telling a real change from a bad day is the whole point of this tool.
 
 | Flag | Default | What it does |
 |---|---|---|
@@ -64,12 +68,12 @@ The PNG is rendered with Chrome, Edge or Chromium in headless mode if one is ins
 
 | Signal | Worse when | Why it matters |
 |---|---|---|
-| Tool errors | goes up | Share of tool calls that came back as an error: wrong paths, broken commands, failed edits. Calls you denied or a hook blocked are left out. |
-| You hit Stop | goes up | How often you interrupted Claude per request. You only stop it when it goes off track. |
-| Tool calls per request | goes up | More flailing for the same kind of ask. |
-| Answer tokens per reply | goes down | Shorter, lazier answers. Thinking tokens are left out, because they follow your effort setting. |
+| Mistakes | goes up | Share of tool calls that came back as an error: wrong paths, broken commands, failed edits. Calls you denied or a hook blocked are left out. |
+| Times you hit Stop | goes up | How often you interrupted Claude per request. You only stop it when it goes off track. |
+| Steps per task | goes up | Tool calls per request. More flailing for the same kind of ask. |
+| Answer length | goes down | Tokens per answer. Shorter, lazier answers. Thinking tokens are left out, because they follow your effort setting. |
 
-**How a change counts as real.** Each session counts under the model that wrote most of its replies. For each signal, the tool compares the daily values of the recent window with the daily values of the baseline (Welch's t-test). It only counts days with at least 5 requests. A change is real when it moves at least 10% **and** stands out from your normal day-to-day swing (|t| ≥ 2). On the card, gray means noise, red means worse and green means better. With two or more red signals the verdict is "Claude is off lately". A verdict also needs at least 30 requests on each side and 3 baseline days.
+**How a change counts as real.** Each session counts under the model that wrote most of its replies. For each signal, the tool compares the daily values of the recent window with the daily values of the baseline (Welch's t-test). It only counts days with at least 5 requests. A change is real when it moves at least 10% **and** stands out from your normal day-to-day swing (|t| ≥ 2). On the card, NORMAL (gray) means within the usual ups and downs, WORSE (red) and BETTER (green) mean a real change. One WORSE gives "SLIGHTLY OFF", two or more give "NERFED", none gives "NOT NERFED". A verdict also needs at least 30 requests on each side and 3 baseline days.
 
 The small charts on the card show the last 30 days. The shaded part is the recent window, and the thin orange lines mark Claude Code updates.
 
