@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "vibecheck",
+  "description": "Did Claude get dumber, or was it you? Measure it from your own logs.",
+  "owner": {
+    "name": "Fylexxy",
+    "url": "https://github.com/Fylexxy"
+  },
+  "plugins": [
+    {
+      "name": "vibecheck",
+      "description": "/vibecheck: compares the last days with your own baseline, per model, and writes a shareable card.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}
