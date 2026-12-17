@@ -1,10 +1,12 @@
-# claude-vibecheck
+# nerfcheck
 
-[![test](https://github.com/Fylexxy/claude-vibecheck/actions/workflows/test.yml/badge.svg)](https://github.com/Fylexxy/claude-vibecheck/actions/workflows/test.yml)
+[![test](https://github.com/Fylexxy/nerfcheck/actions/workflows/test.yml/badge.svg)](https://github.com/Fylexxy/nerfcheck/actions/workflows/test.yml)
 
 **Did Claude get dumber, or was it you?** Stop arguing. Measure it.
 
-Claude Code already keeps a transcript of every session on your disk. `claude-vibecheck` reads those transcripts and compares the last few days with *your own* baseline, one model at a time. It only calls a change real when it is bigger than your normal day-to-day swings. You get a verdict and a card you can post.
+*Independent open-source tool. Not made by or affiliated with Anthropic.*
+
+Claude Code already keeps a transcript of every session on your disk. `nerfcheck` reads those transcripts and compares the last few days with *your own* baseline, one model at a time. It only calls a change real when it is bigger than your normal day-to-day swings. You get a verdict and a card you can post.
 
 ![Example card](assets/example-card.png)
 
@@ -19,16 +21,16 @@ Claude Code already keeps a transcript of every session on your disk. `claude-vi
 **As a Claude Code command:**
 
 ```
-/plugin install vibecheck --marketplace Fylexxy/claude-vibecheck
+/plugin install nerfcheck --marketplace Fylexxy/nerfcheck
 ```
 
-Then type `/vibecheck` in any session, `/vibecheck --days 3`, or `/vibecheck --peak`. The card is saved to your Pictures folder.
+Then type `/nerfcheck` in any session, `/nerfcheck --days 3`, or `/nerfcheck --peak`. The card is saved to your Pictures folder.
 
 **Or as a plain script:**
 
 ```bash
-curl -O https://raw.githubusercontent.com/Fylexxy/claude-vibecheck/main/claude_vibecheck.py
-python claude_vibecheck.py
+curl -O https://raw.githubusercontent.com/Fylexxy/nerfcheck/main/nerfcheck.py
+python nerfcheck.py
 ```
 
 ```
@@ -43,7 +45,7 @@ Nothing moved beyond your normal day-to-day swing.
 Model: claude-opus-5-5  (also used: claude-haiku-5-5; pick with --model, mix with --model all)
 Left out 25 tool calls you or a hook blocked; those are not Claude's errors.
 Claude Code updates: 2.1.337 on Dec 09, 2.1.341 on Dec 10, 2.1.345 on Dec 12, 2.1.347 on Dec 15
-Card written to vibecheck.png (and vibecheck.svg)
+Card written to nerfcheck.png (and nerfcheck.svg)
 ```
 
 A naive before/after comparison of these numbers says "3 of 4 signals worse". That is exactly what version 0.1 of this tool said about the same logs. With the day-to-day swing taken into account, all four moves are noise. That gap is the whole point of this tool.
@@ -53,10 +55,10 @@ A naive before/after comparison of these numbers says "3 of 4 signals worse". Th
 | `--days N` | `7` | Size of the recent window. Everything before it is the baseline. With `--peak`: how many days to look at (default `30`). |
 | `--peak` | off | Compare US peak hours (14:00 to 22:00 UTC) with off-peak hours, instead of recent vs. baseline. |
 | `--model NAME` | most used lately | Which model to check. `--model all` mixes them. |
-| `--out FILE` | `vibecheck.png` | The card. Ends in `.svg` to skip the PNG. |
+| `--out FILE` | `nerfcheck.png` | The card. Ends in `.svg` to skip the PNG. |
 | `--projects DIR` | `~/.claude/projects` | Where your Claude Code logs live. |
 
-The PNG is rendered with Chrome, Edge or Chromium in headless mode if one is installed. To use a different browser, set `VIBECHECK_BROWSER`. Without one you still get the SVG.
+The PNG is rendered with Chrome, Edge or Chromium in headless mode if one is installed. To use a different browser, set `NERFCHECK_BROWSER`. Without one you still get the SVG.
 
 ## What it measures
 
@@ -84,12 +86,12 @@ The small charts on the card show the last 30 days. The shaded part is the recen
 
 ## Share yours
 
-Post your card with **#claudevibecheck**. The more cards there are, the clearer it gets whether a regression is real or just one person's bad day.
+Post your card with **#nerfcheck**. The more cards there are, the clearer it gets whether a regression is real or just one person's bad day.
 
 ## Development
 
 ```bash
-python test_vibecheck.py
+python test_nerfcheck.py
 ```
 
 PRs welcome, especially new signals that are cheap to compute from the logs.

@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python test_vibecheck.py
+      - run: python test_nerfcheck.py
       - name: CLI smoke test on an empty log folder
         run: |
           mkdir empty
-          python claude_vibecheck.py --projects empty --out card.svg
+          python nerfcheck.py --projects empty --out card.svg

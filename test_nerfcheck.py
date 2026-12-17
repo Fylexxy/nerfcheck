@@ -1,7 +1,7 @@
 import json
 from datetime import date, timedelta
 
-import claude_vibecheck as v
+import nerfcheck as v
 
 TODAY = date(2026, 12, 17)
 

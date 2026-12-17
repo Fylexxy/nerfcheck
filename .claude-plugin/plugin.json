@@ -1,11 +1,11 @@
 {
-  "name": "vibecheck",
-  "version": "0.3.0",
-  "description": "Did Claude get dumber, or was it you? /vibecheck measures it from your own local Claude Code logs and makes a shareable card.",
+  "name": "nerfcheck",
+  "version": "0.3.1",
+  "description": "Did Claude get dumber, or was it you? /nerfcheck measures it from your own local Claude Code logs and makes a shareable card.",
   "author": {
     "name": "Fylexxy",
     "url": "https://github.com/Fylexxy"
   },
-  "homepage": "https://github.com/Fylexxy/claude-vibecheck",
+  "homepage": "https://github.com/Fylexxy/nerfcheck",
   "license": "MIT"
 }

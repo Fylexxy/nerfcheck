@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""claude-vibecheck: Did Claude get dumber, or was it you? Measured from your own local logs.
+"""nerfcheck: Did Claude get dumber, or was it you? Measured from your own local logs.
 
 Reads Claude Code session logs (~/.claude/projects/**/*.jsonl), computes daily health
 signals per model, compares the recent window against your own baseline, and only calls
@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 INTERRUPT = "[Request interrupted by user"
 # Tool results that are errors because you or your setup said no, not because Claude failed.
@@ -313,8 +313,8 @@ SX, SW = 440, 180  # sparkline column
 def card_svg(rep):
     title, sub = verdict(rep)
     peak = rep["mode"] == "peak"
-    head = (f"claude-vibecheck · US peak vs. off-peak hours · last {rep['window']} days · {rep['model']}" if peak
-            else f"claude-vibecheck · last {rep['window']} days vs. your baseline · {rep['model']}")
+    head = (f"nerfcheck · US peak vs. off-peak hours · last {rep['window']} days · {rep['model']}" if peak
+            else f"nerfcheck · last {rep['window']} days vs. your baseline · {rep['model']}")
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">',
            '<rect width="1200" height="630" fill="#141413"/>',
            '<g font-family="Segoe UI, Helvetica, Arial, sans-serif">',
@@ -342,13 +342,13 @@ def card_svg(rep):
         y += 62
     scope = (f"{rep['a_prompts']} peak / {rep['b_prompts']} off-peak requests" if peak
              else f"{rep['a_sessions']} sessions, {rep['a_prompts']} requests this window")
-    out += [f'<text x="70" y="585" fill="#6b6a66" font-size="20">{scope} · gray = within normal noise · measured locally · #claudevibecheck</text>',
+    out += [f'<text x="70" y="585" fill="#6b6a66" font-size="20">{scope} · gray = within normal noise · measured locally · #nerfcheck</text>',
             '</g></svg>']
     return "\n".join(out)
 
 
 def find_browser():
-    env = os.environ.get("VIBECHECK_BROWSER")
+    env = os.environ.get("NERFCHECK_BROWSER")
     if env:
         return env if Path(env).exists() else shutil.which(env)
     for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "chrome", "msedge"):
@@ -387,7 +387,7 @@ def main(argv=None):
     ap.add_argument("--days", type=int, help="recent window in days (default 7; with --peak: span, default 30)")
     ap.add_argument("--peak", action="store_true", help="compare US peak hours (14-22 UTC) with off-peak instead")
     ap.add_argument("--model", help="model to check (default: the one you used most lately), or 'all'")
-    ap.add_argument("--out", default="vibecheck.png", help="card file, .png or .svg (default vibecheck.png)")
+    ap.add_argument("--out", default="nerfcheck.png", help="card file, .png or .svg (default nerfcheck.png)")
     ap.add_argument("--projects", default=str(Path.home() / ".claude" / "projects"), help="Claude Code log folder")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
@@ -432,7 +432,7 @@ def main(argv=None):
     elif svg_to_png(svg, out):
         print(f"Card written to {out} (and {svg})")
     else:
-        print(f"Card written to {svg}. For a PNG, install Chrome, Edge or Chromium, or set VIBECHECK_BROWSER.")
+        print(f"Card written to {svg}. For a PNG, install Chrome, Edge or Chromium, or set NERFCHECK_BROWSER.")
 
 
 if __name__ == "__main__":
