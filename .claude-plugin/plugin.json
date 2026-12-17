@@ -1,6 +1,6 @@
 {
   "name": "vibecheck",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Did Claude get dumber, or was it you? /vibecheck measures it from your own local Claude Code logs and makes a shareable card.",
   "author": {
     "name": "Fylexxy",
