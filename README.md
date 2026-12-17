@@ -8,7 +8,7 @@ Claude Code already keeps a transcript of every session on your disk. `claude-vi
 
 ![Example card](assets/example-card.png)
 
-- **One file, no dependencies.** Plain Python 3.9+, standard library only. Tested on Linux, macOS and Windows.
+- **One file, no dependencies.** Plain Python 3.10+, standard library only. Tested on Linux, macOS and Windows.
 - **Local only.** Nothing is uploaded. It reads `~/.claude/projects` and writes a card.
 - **No false alarms.** It compares one model at a time and filters out normal noise. If there is too little data, it says so instead of guessing.
 

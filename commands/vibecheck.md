@@ -7,8 +7,8 @@ Run claude-vibecheck on the user's local Claude Code logs and report the result.
 1. Run this, passing the user's arguments through:
 
 ```bash
-for p in python3 python; do "$p" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null && PY="$p" && break; done
-[ -n "$PY" ] || { echo "claude-vibecheck needs Python 3.9 or newer"; exit 1; }
+for p in python3 python; do "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && PY="$p" && break; done
+[ -n "$PY" ] || { echo "claude-vibecheck needs Python 3.10 or newer"; exit 1; }
 "$PY" "${CLAUDE_PLUGIN_ROOT}/claude_vibecheck.py" --out "$HOME/claude-vibecheck.png" $ARGUMENTS
 ```
 
