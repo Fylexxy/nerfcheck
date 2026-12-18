@@ -118,6 +118,35 @@ def test_peak_hours():
     assert "US rush hour" in v.card_svg(rep)
 
 
+def test_compare_models():
+    def run(new_errors, old_errors, new_stops=0, old_stops=0):
+        spec = [(TODAY - timedelta(days=k), "claude-old", {"tools_per_prompt": 4, "errors": old_errors + k % 2, "interrupts": old_stops}) for k in range(8, 22)]
+        spec += [(TODAY - timedelta(days=k), "claude-new", {"tools_per_prompt": 4, "errors": new_errors + k % 2, "interrupts": new_stops}) for k in range(0, 7)]
+        return v.compare_models(build(spec), "claude-new", "claude-old", today=TODAY)
+    assert v.verdict(run(0, 2))[0] == "SLIGHTLY BETTER"
+    assert v.verdict(run(2, 0))[0] == "SLIGHTLY WORSE"
+    assert v.verdict(run(0, 2, 0, 3))[0] == "UPGRADE"
+    assert v.verdict(run(2, 0, 3, 0))[0] == "DOWNGRADE"
+    assert v.verdict(run(2, 0, 0, 3))[0] == "MIXED BAG"
+    same = run(1, 1)
+    assert v.verdict(same)[0] == "ABOUT THE SAME"
+    assert "SAME" in v.card_svg(same) and "claude-old" in v.card_svg(same)
+    few = v.compare_models(build([(TODAY, "claude-new", {}), (TODAY, "claude-old", {})]), "claude-new", "claude-old", today=TODAY)
+    assert v.verdict(few)[0] == "TOO EARLY TO TELL"
+    assert all(v.status(r, few) == "UNCLEAR" for r in few["rows"])
+
+
+def test_find_model():
+    days = build([(TODAY, "claude-old", {})])
+    assert v.find_model(days, "old") == v.find_model(days, "claude-old") == "claude-old"
+    try:
+        v.find_model(days, "opus-9")
+    except SystemExit as e:
+        assert "claude-old" in str(e)
+    else:
+        raise AssertionError("unknown model must not pass silently")
+
+
 def test_welch():
     assert v.welch_t([1], [1, 2]) is None
     assert v.welch_t([5, 5], [1, 1]) == float("inf")

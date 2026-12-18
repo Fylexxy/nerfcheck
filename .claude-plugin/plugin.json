@@ -1,6 +1,6 @@
 {
   "name": "nerfcheck",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Did Claude get dumber, or was it you? /nerfcheck measures it from your own local Claude Code logs and makes a shareable card.",
   "author": {
     "name": "Fylexxy",

@@ -14,6 +14,7 @@ Claude Code already keeps a transcript of every session on your disk. `nerfcheck
 - **Local only.** Nothing is uploaded. It reads `~/.claude/projects` and writes a card.
 - **No false alarms.** It compares one model at a time and filters out normal noise. It leaves out tool calls that you or a hook blocked, and it does not count Claude's thinking, so a lower effort setting doesn't look like a regression. If there is too little data, it says so instead of guessing.
 - **Peak-hour check.** `--peak` tests the classic claim that Claude gets worse while the US is at work.
+- **New model vs. old model.** `--vs` compares two models on your own sessions. When the next Opus lands, you can check whether it is an upgrade *for you*.
 - **Update markers.** The trend lines show every Claude Code update, so you can see whether a drop began with a release.
 
 ## Run it
@@ -59,6 +60,7 @@ Look at "Times you hit Stop": it doubled, from 2% to 4%. A simple before/after c
 | `--days N` | `7` | Size of the recent window. Everything before it is the baseline. With `--peak`: how many days to look at (default `30`). |
 | `--peak` | off | Compare US peak hours (14:00 to 22:00 UTC) with off-peak hours, instead of recent vs. baseline. |
 | `--model NAME` | most used lately | Which model to check. `--model all` mixes them. |
+| `--vs MODEL` | off | Compare two models instead: the one you use most lately (or `--model`) against this one. Example: `--vs opus-5-5`. |
 | `--out FILE` | `nerfcheck.png` | The card. Ends in `.svg` to skip the PNG. |
 | `--projects DIR` | `~/.claude/projects` | Where your Claude Code logs live. |
 
@@ -81,8 +83,11 @@ The small charts on the card show the last 30 days. The shaded part is the recen
 
 ![Peak-hour card](assets/example-peak.png)
 
+**Comparing models.** `--vs` uses the same test on two models instead of two time periods, over all your logs (or the last `--days N`). Two or more signs give UPGRADE or DOWNGRADE, one gives SLIGHTLY BETTER or SLIGHTLY WORSE. Otherwise it is MIXED BAG or ABOUT THE SAME. Both models need at least 30 requests.
+
 ## Honest limits
 
+- With `--vs`, the two models may have done different kinds of work. If you use the small one for small jobs, that shows up in the numbers.
 - It compares you with yourself. If your tasks got much harder this week, the numbers move too.
 - It is a heuristic, not a lab benchmark. Treat a red card as "worth a look", not as proof.
 - In peak mode, your own habits shift too: what you work on in the evening may differ from your morning work.

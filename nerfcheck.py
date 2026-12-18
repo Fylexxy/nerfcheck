@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 INTERRUPT = "[Request interrupted by user"
 # Tool results that are errors because you or your setup said no, not because Claude failed.
@@ -269,6 +269,25 @@ def compare_peak(days, span, model=None, today=None):
     return rep
 
 
+def compare_models(days, model, other, span=None, today=None):
+    """One model vs. another on your own logs, e.g. a new release vs. the one before it."""
+    today = today or date.today()
+    start = today - timedelta(days=span - 1) if span else date.min
+    pick = lambda m: {d: b for d, b in by_day(days, m).items() if start <= d <= today}
+    rep = contrast(pick(model), pick(other))
+    rep.update(mode="vs", model=model, other=other, window=span, spark_cut=0, updates=[])
+    return rep
+
+
+def find_model(days, name):
+    """Accept 'claude-opus-5-5' or 'opus-5-5'. Exits with the known names when there is no match."""
+    known = sorted({m for _, m, _ in days if m != "unknown"})
+    for m in (name, f"claude-{name}"):
+        if m in known:
+            return m
+    sys.exit(f"No sessions with model '{name}' in your logs. Found: {', '.join(known) or 'none'}")
+
+
 def verdict(rep):
     """-> (headline, one plain sentence, color)."""
     if not rep["enough"]:
@@ -277,6 +296,16 @@ def verdict(rep):
                 f"{rep['b_prompts']} requests, need {MIN_WINDOW_PROMPTS} each.", GRAY)
     bad = sum(r["bad"] for r in rep["rows"])
     n = len(rep["rows"])
+    if rep["mode"] == "vs":
+        good = sum(r["real"] and not r["bad"] for r in rep["rows"])
+        if bad and good:
+            return "MIXED BAG", f"Better on {good} of {n} signs, worse on {bad}, compared with {rep['other']}.", YELLOW
+        if bad:
+            return ("DOWNGRADE" if bad >= 2 else "SLIGHTLY WORSE", f"Worse than {rep['other']} for you on {bad} of {n} signs.",
+                    RED if bad >= 2 else YELLOW)
+        if good:
+            return "UPGRADE" if good >= 2 else "SLIGHTLY BETTER", f"Better than {rep['other']} for you on {good} of {n} signs.", GREEN
+        return "ABOUT THE SAME", f"No real difference from {rep['other']} in your own sessions.", GRAY
     if rep["mode"] == "peak":
         if bad >= 2:
             return "RUSH-HOUR NERF", f"Claude is worse while the US is at work: {bad} of {n} signs.", RED
@@ -290,18 +319,22 @@ def verdict(rep):
     return "NOT NERFED", "Claude is fine. It was you.", GREEN
 
 
-def status(r):
+def status(r, rep):
+    if not rep["enough"]:
+        return "UNCLEAR"  # no verdict, so no all-clear either
     if r["change"] is None:
         return "N/A"
-    return "WORSE" if r["bad"] else "BETTER" if r["real"] else "NORMAL"
+    return "WORSE" if r["bad"] else "BETTER" if r["real"] else "SAME" if rep["mode"] == "vs" else "NORMAL"
 
 
-def detail(r, peak):
+def detail(r, rep):
     """Plain sentence for one row, e.g. "4% of requests you stopped, usually 2%"."""
     now, before = fmt(r["key"], r["recent"]), fmt(r["key"], r["base"])
     if r["recent"] is None:
         return "no data yet"
-    return (f"{now} {DESCRIBE[r['key']]} at US rush hour, {before} otherwise" if peak
+    if rep["mode"] == "vs":
+        return f"{now} {DESCRIBE[r['key']]}, {before} with {rep['other']}"
+    return (f"{now} {DESCRIBE[r['key']]} at US rush hour, {before} otherwise" if rep["mode"] == "peak"
             else f"{now} {DESCRIBE[r['key']]}, usually {before}")
 
 
@@ -345,8 +378,9 @@ def badge(cx, cy, color, kind):
 def card_svg(rep):
     title, sub, vcolor = verdict(rep)
     peak = rep["mode"] == "peak"
-    kind = "wait" if vcolor == GRAY else "ok" if vcolor == GREEN else "warn"
-    scope = (f"US rush hour vs. rest of day · last {rep['window']} days · {rep['model']}" if peak
+    vs = rep["mode"] == "vs"
+    kind = "wait" if not rep["enough"] else "ok" if vs and vcolor == GRAY else "ok" if vcolor == GREEN else "warn"
+    scope = (f"{rep['model']} vs. {rep['other']}" if vs else f"US rush hour vs. rest of day · last {rep['window']} days · {rep['model']}" if peak
              else f"last {rep['window']} days vs. your usual · {rep['model']}")
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">',
            '<rect width="1200" height="630" fill="#141413"/>',
@@ -357,7 +391,7 @@ def card_svg(rep):
            badge(120, 170, vcolor, kind),
            f'<text x="200" y="190" fill="{vcolor}" font-size="76" font-weight="800">{escape(title)}</text>',
            f'<text x="202" y="236" fill="#faf9f5" font-size="28">{escape(sub)}</text>']
-    if not peak:
+    if not peak and not vs:
         out.append(f'<text x="{SX}" y="292" fill="#6b6a66" font-size="17">last {SPARK_DAYS} days'
                    + (' · thin lines = Claude Code updates' if rep["updates"] else "") + '</text>')
         for i, _ in rep["updates"]:
@@ -365,17 +399,19 @@ def card_svg(rep):
             out.append(f'<line x1="{x:.1f}" y1="304" x2="{x:.1f}" y2="550" stroke="#d97757" stroke-width="1.5" opacity="0.3"/>')
     y = 340
     for r in rep["rows"]:
-        st = status(r)
+        st = status(r, rep)
         color = {"WORSE": RED, "BETTER": GREEN}.get(st, GRAY)
         out += [f'<circle cx="82" cy="{y - 9}" r="9" fill="{color}"/>',
                 f'<text x="106" y="{y}" fill="#faf9f5" font-size="28" font-weight="600">{escape(r["label"])}</text>',
-                f'<text x="106" y="{y + 28}" fill="#b0aea5" font-size="20">{escape(detail(r, peak))}</text>']
-        if not peak:
+                f'<text x="106" y="{y + 28}" fill="#b0aea5" font-size="20">{escape(detail(r, rep))}</text>']
+        if not peak and not vs:
             out.append(sparkline(r["spark"], SX, y - 22, SW, 40, rep["spark_cut"], color))
         out += [f'<rect x="980" y="{y - 26}" width="150" height="40" rx="20" fill="{color}" fill-opacity="0.15" stroke="{color}" stroke-width="2"/>',
                 f'<text x="1055" y="{y + 2}" fill="{color}" font-size="20" font-weight="800" text-anchor="middle" letter-spacing="1.5">{st}</text>']
         y += 62
-    out += ['<text x="70" y="600" fill="#6b6a66" font-size="19">NORMAL = usual ups and downs · only WORSE means Claude really changed · '
+    legend = ("SAME = no real difference between the two" if vs
+              else "NORMAL = usual ups and downs · only WORSE means Claude really changed")
+    out += [f'<text x="70" y="600" fill="#6b6a66" font-size="19">{legend} · '
             'measured on my own logs · #nerfcheck</text>',
             '</g></svg>']
     return "\n".join(out)
@@ -421,13 +457,16 @@ def main(argv=None):
     ap.add_argument("--days", type=int, help="recent window in days (default 7; with --peak: span, default 30)")
     ap.add_argument("--peak", action="store_true", help="compare US peak hours (14-22 UTC) with off-peak instead")
     ap.add_argument("--model", help="model to check (default: the one you used most lately), or 'all'")
+    ap.add_argument("--vs", metavar="MODEL", help="compare two models on your logs: --model (default: most used lately) against this one")
     ap.add_argument("--out", default="nerfcheck.png", help="card file, .png or .svg (default nerfcheck.png)")
     ap.add_argument("--projects", default=str(Path.home() / ".claude" / "projects"), help="Claude Code log folder")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # emoji: Windows pipes default to cp1252
-    span = a.days or (30 if a.peak else 7)
+    if a.vs and (a.peak or a.model == "all"):
+        ap.error("--vs compares two single models, without --peak or --model all")
+    span = a.days if a.days is not None else 30 if a.peak else 7
     if span < 1:
         ap.error("--days must be at least 1")
     if not Path(a.projects).is_dir():
@@ -438,19 +477,29 @@ def main(argv=None):
     if a.model == "all":
         model = None
     elif a.model:
-        model = a.model
+        model = find_model(days, a.model)
     else:
         model = usage.most_common(1)[0][0] if usage else None
-    rep = compare_peak(days, span, model) if a.peak else compare(days, span, model)
+    if a.vs:
+        other = find_model(days, a.vs)
+        if model is None or other == model:
+            sys.exit(f"Nothing to compare: pick a second model with --model, different from {other}.")
+        rep = compare_models(days, model, other, a.days)
+    else:
+        rep = compare_peak(days, span, model) if a.peak else compare(days, span, model)
 
-    title, sub, _ = verdict(rep)
-    icon = {"NOT NERFED": "✅", "NO RUSH-HOUR NERF": "✅", "TOO EARLY TO TELL": "⏳"}.get(
-        title, "🔴" if "NERF" in title else "🟡")
+    title, sub, color = verdict(rep)
+    icon = "⏳" if not rep["enough"] else {RED: "🔴", YELLOW: "🟡", GREEN: "✅"}.get(color, "🤝")
     what = "at US rush hour vs. the rest of the day" if a.peak else f"last {span} days vs. your usual"
+    if a.vs:
+        what = f"compared with {rep['other']}, " + (f"last {a.days} days" if a.days else "all your logs")
     print(f"\n  {icon}  {title}\n      {sub}\n\n  {what} ({rep['model']}):\n")
     for r in rep["rows"]:
-        print(f"    {status(r):<8} {r['label']:<20} {detail(r, a.peak)}")
-    print("\n  NORMAL = the usual day-to-day ups and downs. Only WORSE means Claude really changed.\n")
+        print(f"    {status(r, rep):<8} {r['label']:<20} {detail(r, rep)}")
+    if a.vs:
+        print("\n  SAME = no real difference between the two models. Different tasks can shift these numbers too.\n")
+    else:
+        print("\n  NORMAL = the usual day-to-day ups and downs. Only WORSE means Claude really changed.\n")
     others = [m for m in usage if m != model]
     if model and others:
         print(f"  Also used: {', '.join(others)}. Check one with --model NAME.")
