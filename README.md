@@ -14,8 +14,18 @@ Claude Code already keeps a transcript of every session on your disk. `nerfcheck
 - **Local only.** Nothing is uploaded. It reads `~/.claude/projects` and writes a card.
 - **No false alarms.** It compares one model at a time and filters out normal noise. It leaves out tool calls that you or a hook blocked, and it does not count Claude's thinking, so a lower effort setting doesn't look like a regression. If there is too little data, it says so instead of guessing.
 - **Peak-hour check.** `--peak` tests the classic claim that Claude gets worse while the US is at work.
-- **New model vs. old model.** `--vs` compares two models on your own sessions. When the next Opus lands, you can check whether it is an upgrade *for you*.
+- **New model vs. old model.** `--vs` compares two models on your own sessions. When Opus 5.6 lands, you can check whether it is an upgrade *for you*.
 - **Update markers.** The trend lines show every Claude Code update, so you can see whether a drop began with a release.
+
+## Waiting for Opus 5.6?
+
+It isn't out yet, and Anthropic hasn't announced a date (as of December 18, 2026). But your Opus 5.5 sessions are already on your disk, so you have something to compare it with from day one. Once you have used 5.6 for a few days, run:
+
+```
+/nerfcheck --vs opus-5-5
+```
+
+You get UPGRADE, DOWNGRADE or ABOUT THE SAME, measured on your own work instead of someone else's benchmark. It works for any two models in your logs.
 
 ## Run it
 
