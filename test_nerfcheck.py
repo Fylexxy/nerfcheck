@@ -102,8 +102,7 @@ def test_not_enough_data():
 def test_version_markers():
     spec = [(TODAY - timedelta(days=k), "opus", {"version": "2.1.0" if k > 5 else "2.1.1"}) for k in range(0, 12)]
     rep = v.compare(build(spec), 7, "opus", today=TODAY)
-    assert rep["updates"] == [(v.SPARK_DAYS - 1 - 5, "2.1.1")]
-    assert "Claude Code update" in v.card_svg(rep)
+    assert rep["updates"] == [(TODAY - timedelta(days=5), "2.1.1")]
 
 
 def test_peak_hours():
@@ -156,7 +155,7 @@ def test_welch():
 def test_card():
     spec = [(TODAY - timedelta(days=k), "opus", {"errors": k % 2}) for k in range(0, 21)]
     svg = v.card_svg(v.compare(build(spec), 7, "opus", today=TODAY))
-    assert svg.startswith("<svg") and "<polyline" in svg and "opus" in svg
+    assert svg.startswith("<svg") and "usually" in svg and "opus" in svg
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 Reads Claude Code session logs (~/.claude/projects/**/*.jsonl), computes daily health
 signals per model, compares the recent window against your own baseline, and only calls
 a change real when it is bigger than your normal day-to-day swing. Can also compare
-US peak hours with off-peak hours, and marks Claude Code updates on the trend lines.
+US peak hours with off-peak hours, or one model with another.
 Writes a shareable card (PNG when a Chrome/Edge/Chromium is installed, SVG always).
 
 Stdlib only. Nothing leaves your machine.
@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 INTERRUPT = "[Request interrupted by user"
 # Tool results that are errors because you or your setup said no, not because Claude failed.
@@ -35,7 +35,7 @@ MIN_WINDOW_PROMPTS = 30  # below this per side, no verdict
 MIN_BASE_DAYS = 3
 MIN_CHANGE = 0.10        # ignore moves smaller than 10%
 MIN_T = 2.0              # Welch t threshold: change must beat normal daily swing
-SPARK_DAYS = 30
+UPDATE_DAYS = 30
 INF = float("inf")
 
 # key, label, higher_is_worse
@@ -236,7 +236,7 @@ def contrast(a_days, b_days):
         real = (enough and change is not None and t is not None and abs(change) >= MIN_CHANGE
                 and abs(t) >= MIN_T and (t > 0) == (change > 0))
         rows.append({"key": key, "label": label, "recent": r, "base": base, "change": change, "t": t,
-                     "real": real, "bad": real and (change > 0) == worse_up, "spark": []})
+                     "real": real, "bad": real and (change > 0) == worse_up})
     return {"enough": enough, "rows": rows, "a_prompts": a["prompts"], "b_prompts": b["prompts"],
             "a_sessions": len(a["sessions"]), "b_days": len(b_solid), "blocked": a["blocked"] + b["blocked"]}
 
@@ -248,14 +248,8 @@ def compare(days, window, model=None, today=None):
     per_day = by_day(days, model)
     rep = contrast({d: b for d, b in per_day.items() if cut <= d <= today},
                    {d: b for d, b in per_day.items() if d < cut})
-    spark_start = today - timedelta(days=SPARK_DAYS - 1)
-    spark_days = [d for d in sorted(per_day) if spark_start <= d <= today and per_day[d]["prompts"] >= MIN_DAY_PROMPTS]
-    for r in rep["rows"]:
-        pts = [((d - spark_start).days, values(per_day[d])[r["key"]]) for d in spark_days]
-        r["spark"] = [(x, v) for x, v in pts if v is not None]
     rep.update(mode="window", model=model or "all models", window=window,
-               spark_cut=(cut - spark_start).days,
-               updates=[((d - spark_start).days, v) for d, v in version_changes(per_day) if spark_start <= d <= today])
+               updates=[(d, v) for d, v in version_changes(per_day) if (today - d).days < UPDATE_DAYS and d <= today])
     return rep
 
 
@@ -265,7 +259,7 @@ def compare_peak(days, span, model=None, today=None):
     start = today - timedelta(days=span - 1)
     pick = lambda slot: {d: b for d, b in by_day(days, model, slot).items() if start <= d <= today}
     rep = contrast(pick("peak"), pick("off"))
-    rep.update(mode="peak", model=model or "all models", window=span, spark_cut=0, updates=[])
+    rep.update(mode="peak", model=model or "all models", window=span, updates=[])
     return rep
 
 
@@ -275,7 +269,7 @@ def compare_models(days, model, other, span=None, today=None):
     start = today - timedelta(days=span - 1) if span else date.min
     pick = lambda m: {d: b for d, b in by_day(days, m).items() if start <= d <= today}
     rep = contrast(pick(model), pick(other))
-    rep.update(mode="vs", model=model, other=other, window=span, spark_cut=0, updates=[])
+    rep.update(mode="vs", model=model, other=other, window=span, updates=[])
     return rep
 
 
@@ -350,69 +344,31 @@ def fmt_change(ch):
     return "n/a" if ch is None else "new" if ch == INF else f"{ch:+.0%}"
 
 
-def sparkline(points, x0, y0, w, h, cut, color):
-    if len(points) < 2:
-        return ""
-    vs = [v for _, v in points]
-    lo, hi = min(vs), max(vs)
-    span = (hi - lo) or 1
-    sx = lambda i: x0 + w * i / (SPARK_DAYS - 1)
-    sy = lambda v: y0 + h - h * (v - lo) / span
-    pts = " ".join(f"{sx(i):.1f},{sy(v):.1f}" for i, v in points)
-    shade = f'<rect x="{sx(cut):.1f}" y="{y0 - 4}" width="{x0 + w - sx(cut):.1f}" height="{h + 8}" fill="#faf9f5" opacity="0.06"/>'
-    return shade + f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round"/>'
-
-
-SX, SW = 700, 230  # sparkline column
-
-
-def badge(cx, cy, color, kind):
-    out = f'<circle cx="{cx}" cy="{cy}" r="50" fill="{color}"/>'
-    if kind == "ok":
-        return out + (f'<polyline points="{cx - 22},{cy + 2} {cx - 6},{cy + 18} {cx + 24},{cy - 16}" fill="none" '
-                      'stroke="#141413" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>')
-    mark = "?" if kind == "wait" else "!"
-    return out + f'<text x="{cx}" y="{cy + 22}" fill="#141413" font-size="64" font-weight="800" text-anchor="middle">{mark}</text>'
-
-
 def card_svg(rep):
-    title, sub, vcolor = verdict(rep)
-    peak = rep["mode"] == "peak"
-    vs = rep["mode"] == "vs"
-    kind = "wait" if not rep["enough"] else "ok" if vs and vcolor == GRAY else "ok" if vcolor == GREEN else "warn"
-    scope = (f"{rep['model']} vs. {rep['other']}" if vs else f"US rush hour vs. rest of day · last {rep['window']} days · {rep['model']}" if peak
-             else f"last {rep['window']} days vs. your usual · {rep['model']}")
+    title, sub, color = verdict(rep)
+    short = lambda m: m.removeprefix("claude-")
+    scope = {"vs": f"{short(rep['model'])} vs. {short(rep.get('other', ''))}",
+             "peak": f"{short(rep['model'])}, US rush hour, last {rep['window']} days",
+             "window": f"{short(rep['model'])}, last {rep['window']} days"}[rep["mode"]]
+    fit = lambda text, size, per_char: min(size, int(1060 / (len(text) * per_char)))  # keep long lines on the card
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">',
            '<rect width="1200" height="630" fill="#141413"/>',
-           f'<rect width="1200" height="8" fill="{vcolor}"/>',
            '<g font-family="Segoe UI, Helvetica, Arial, sans-serif">',
-           '<text x="70" y="72" fill="#d97757" font-size="26" font-weight="800">nerfcheck</text>',
-           f'<text x="1130" y="72" fill="#8a887f" font-size="20" text-anchor="end">{escape(scope)}</text>',
-           badge(120, 170, vcolor, kind),
-           f'<text x="200" y="190" fill="{vcolor}" font-size="76" font-weight="800">{escape(title)}</text>',
-           f'<text x="202" y="236" fill="#faf9f5" font-size="28">{escape(sub)}</text>']
-    if not peak and not vs:
-        out.append(f'<text x="{SX}" y="292" fill="#6b6a66" font-size="17">last {SPARK_DAYS} days'
-                   + (' · thin lines = Claude Code updates' if rep["updates"] else "") + '</text>')
-        for i, _ in rep["updates"]:
-            x = SX + SW * i / (SPARK_DAYS - 1)
-            out.append(f'<line x1="{x:.1f}" y1="304" x2="{x:.1f}" y2="550" stroke="#d97757" stroke-width="1.5" opacity="0.3"/>')
-    y = 340
-    for r in rep["rows"]:
+           f'<text x="66" y="190" fill="{color}" font-size="{fit(title, 132, 0.68)}" font-weight="800">{escape(title)}</text>',
+           f'<text x="70" y="250" fill="#faf9f5" font-size="{fit(sub, 34, 0.5)}">{escape(sub)}</text>']
+    for x, r in zip((70, 345, 620, 895), rep["rows"]):
         st = status(r, rep)
-        color = {"WORSE": RED, "BETTER": GREEN}.get(st, GRAY)
-        out += [f'<circle cx="82" cy="{y - 9}" r="9" fill="{color}"/>',
-                f'<text x="106" y="{y}" fill="#faf9f5" font-size="28" font-weight="600">{escape(r["label"])}</text>',
-                f'<text x="106" y="{y + 28}" fill="#b0aea5" font-size="20">{escape(detail(r, rep))}</text>']
-        if not peak and not vs:
-            out.append(sparkline(r["spark"], SX, y - 22, SW, 40, rep["spark_cut"], color))
-        out += [f'<rect x="980" y="{y - 26}" width="150" height="40" rx="20" fill="{color}" fill-opacity="0.15" stroke="{color}" stroke-width="2"/>',
-                f'<text x="1055" y="{y + 2}" fill="{color}" font-size="20" font-weight="800" text-anchor="middle" letter-spacing="1.5">{st}</text>']
-        y += 62
-    legend = ("SAME = no real difference between the two" if vs
-              else "NORMAL = usual ups and downs · only WORSE means Claude really changed")
-    out += [f'<text x="70" y="600" fill="#6b6a66" font-size="19">{legend} · '
-            'measured on my own logs · #nerfcheck</text>',
+        before = fmt(r["key"], r["base"])
+        before = {"vs": f"{short(rep.get('other', ''))}: {before}", "peak": f"otherwise {before}",
+                  "window": f"usually {before}"}[rep["mode"]]
+        if st in ("WORSE", "BETTER"):
+            before = f"{st.lower()}, {before}"
+        num = {"WORSE": RED, "BETTER": GREEN, "UNCLEAR": GRAY}.get(st, "#faf9f5")
+        out += [f'<text x="{x}" y="420" fill="{num}" font-size="68" font-weight="700">{fmt(r["key"], r["recent"])}</text>',
+                f'<text x="{x}" y="462" fill="#faf9f5" font-size="25">{escape(r["label"])}</text>',
+                f'<text x="{x}" y="494" fill="{GRAY}" font-size="22">{escape(before)}</text>']
+    out += ['<text x="70" y="580" fill="#d97757" font-size="26" font-weight="700">nerfcheck</text>',
+            f'<text x="1130" y="580" fill="{GRAY}" font-size="22" text-anchor="end">{escape(scope)}</text>',
             '</g></svg>']
     return "\n".join(out)
 
@@ -506,8 +462,8 @@ def main(argv=None):
     if rep["blocked"]:
         print(f"  Skipped {rep['blocked']} tool calls that you or a hook blocked. Not Claude's fault.")
     if rep["updates"]:
-        print(f"  {len(rep['updates'])} Claude Code updates in the last {SPARK_DAYS} days, "
-              f"newest {rep['updates'][-1][1]}. They show as thin lines on the card.")
+        print(f"  {len(rep['updates'])} Claude Code updates in the last {UPDATE_DAYS} days, "
+              f"newest {rep['updates'][-1][1]} on {rep['updates'][-1][0]:%b %d}.")
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)

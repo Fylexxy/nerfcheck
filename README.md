@@ -15,7 +15,6 @@ Claude Code already keeps a transcript of every session on your disk. `nerfcheck
 - **No false alarms.** It compares one model at a time and filters out normal noise. It leaves out tool calls that you or a hook blocked, and it does not count Claude's thinking, so a lower effort setting doesn't look like a regression. If there is too little data, it says so instead of guessing.
 - **Peak-hour check.** `--peak` tests the classic claim that Claude gets worse while the US is at work.
 - **New model vs. old model.** `--vs` compares two models on your own sessions. When Opus 5.6 lands, you can check whether it is an upgrade *for you*.
-- **Update markers.** The trend lines show every Claude Code update, so you can see whether a drop began with a release.
 
 ## Waiting for Opus 5.6?
 
@@ -59,7 +58,7 @@ python nerfcheck.py
 
   Also used: claude-haiku-5-5. Check one with --model NAME.
   Skipped 25 tool calls that you or a hook blocked. Not Claude's fault.
-  9 Claude Code updates in the last 30 days, newest 2.1.351. They show as thin lines on the card.
+  9 Claude Code updates in the last 30 days, newest 2.1.351 on Dec 17.
   Card: nerfcheck.png
 ```
 
@@ -85,9 +84,7 @@ The PNG is rendered with Chrome, Edge or Chromium in headless mode if one is ins
 | Steps per task | goes up | Tool calls per request. More flailing for the same kind of ask. |
 | Answer length | goes down | Tokens per answer. Shorter, lazier answers. Thinking tokens are left out, because they follow your effort setting. |
 
-**How a change counts as real.** Each session counts under the model that wrote most of its replies. For each signal, the tool compares the daily values of the recent window with the daily values of the baseline (Welch's t-test). It only counts days with at least 5 requests. A change is real when it moves at least 10% **and** stands out from your normal day-to-day swing (|t| ≥ 2). On the card, NORMAL (gray) means within the usual ups and downs, WORSE (red) and BETTER (green) mean a real change. One WORSE gives "SLIGHTLY OFF", two or more give "NERFED", none gives "NOT NERFED". A verdict also needs at least 30 requests on each side and 3 baseline days.
-
-The small charts on the card show the last 30 days. The shaded part is the recent window, and the thin orange lines mark Claude Code updates.
+**How a change counts as real.** Each session counts under the model that wrote most of its replies. For each signal, the tool compares the daily values of the recent window with the daily values of the baseline (Welch's t-test). It only counts days with at least 5 requests. A change is real when it moves at least 10% **and** stands out from your normal day-to-day swing (|t| ≥ 2). NORMAL means within the usual ups and downs, WORSE and BETTER mean a real change. On the card those numbers turn red or green. One WORSE gives "SLIGHTLY OFF", two or more give "NERFED", none gives "NOT NERFED". A verdict also needs at least 30 requests on each side and 3 baseline days.
 
 **Peak hours.** With `--peak`, each request counts as peak (14:00 to 22:00 UTC, US working hours on the East Coast in winter) or off-peak. The same test then compares the daily values of both sides.
 
