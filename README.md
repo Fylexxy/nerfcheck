@@ -1,5 +1,13 @@
 # nerfcheck
 
+## Kurzüberblick
+
+Python-CLI zur lokalen Auswertung von Claude-Code-Sitzungen. Die CLI vergleicht Sitzungen nach Modell und kann Zeitfenster oder zwei Modelle gegenüberstellen. Die Auswertung schreibt eine SVG-Karte.
+
+- **Benutzung.** Mit Python 3.10 oder neuer im Projektordner `python nerfcheck.py` ausführen. Optionen zeigt `python nerfcheck.py --help`.
+- **Build und Prüfung.** Kein Build nötig. `python test_nerfcheck.py` startet die Tests.
+- **Status.** Nutzbare CLI und Claude-Code-Plugin. Die Auswertung hängt vom lokalen Logformat ab.
+
 [![test](https://github.com/Fylexxy/nerfcheck/actions/workflows/test.yml/badge.svg)](https://github.com/Fylexxy/nerfcheck/actions/workflows/test.yml)
 
 **Did Claude get dumber, or was it you?** Stop arguing. Measure it.
